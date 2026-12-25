@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+ENV/
+
+# Testing / IDE
+.pytest_cache/
+.vscode/
+.idea/
+*.swp
+
+# Runtime data & generated files
+database/*.db
+database/*.db-journal
+saved_drawings/*.png
+data/
+EMNIST_Dataset/
+.env
+*.env
+*.log
+*.bak
+
+# Large local model checkpoints (keep metadata or track via Git LFS if desired)
+# Uncomment the lines below if you do not want to commit model binaries:
+# models/character_model/*.pt
+# models/character_model/*.onnx
+# models/*.task
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+

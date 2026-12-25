@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent Writer — Hand Gesture Text &amp; Mouse Controller</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/logo.svg') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <div class="page-wrapper">
+    <!-- Top Header & Navigation Bar -->
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand-area">
+          <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle Menu" type="button">&#9776;</button>
+          <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="Agent Writer" class="brand-logo" />
+          <div>
+            <h1 class="site-title" id="pageTitle">Agent Writer</h1>
+            <p class="site-subtitle hidden" id="pageSubtitle"></p>
+          </div>
+        </div>
+
+        <nav class="nav-tabs" id="sidebar" aria-label="Main navigation">
+          <button class="nav-tab active" data-view="air_write" id="navAirWrite" type="button">Air Writing</button>
+          <button class="nav-tab" data-view="air_mouse" id="navAirMouse" type="button">
+            Air Mouse
+            <span class="nav-dot" id="mouseNavDot"></span>
+          </button>
+          <button class="nav-tab" data-view="history" id="navHistory" type="button">
+            History (<span id="historyCount">0</span>)
+          </button>
+          <button class="nav-tab" id="btnOpenGuide" type="button">Guide</button>
+        </nav>
+
+        <div class="header-actions">
+          <button class="btn btn-danger btn-sm hidden" id="headerEmergencyStop" type="button" title="Immediately disable Air Mouse">
+            Stop Mouse
+          </button>
+          <button class="btn btn-primary" id="btnToggleCamera" type="button">
+            <span id="camBtnText">Start Camera</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Simple Status Bar -->
+      <div class="status-strip">
+        <div class="status-strip-inner">
+          <div class="status-item">
+            <span class="status-key">Camera:</span>
+            <span class="badge badge-off" id="sidebarCamStatus">Off</span>
+          </div>
+          <div class="status-item">
+            <span class="status-key">Model:</span>
+            <span class="badge badge-warn" id="sidebarModelStatus">Loading</span>
+            <span class="status-note" id="sidebarAccuracy">EMNIST 62</span>
+          </div>
+          <div class="status-item">
+            <span class="status-key">Hand:</span>
+            <span class="badge badge-off" id="sidebarHandStatus">Idle</span>
+          </div>
+          <div class="status-item">
+            <span class="status-key">Gesture:</span>
+            <span class="gesture-badge">
+              <span class="gesture-dot" id="gestureDot"></span>
+              <span id="gestureLabel">No Hand</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <div class="container">
+      <!-- Warning Banner (only shown if model missing or camera error) -->
+      <div class="alert-banner hidden" id="alertBanner" role="alert">
+        <span class="alert-prefix">Note:</span>
+        <span id="alertBannerText"></span>
+        <button class="alert-close" id="alertBannerClose" type="button" aria-label="Dismiss">&times;</button>
+      </div>
+
+      <!-- ================================================================ -->
+      <!-- TAB 1: AIR WRITING                                               -->
+      <!-- ================================================================ -->
+      <main class="view-section active" id="viewAirWrite">
+        <div class="two-col-grid">
+          <!-- Left: Webcam Feed -->
+          <section class="card">
+            <div class="card-header">
+              <div class="card-title-row">
+                <span class="live-dot" id="camLiveDot"></span>
+                <h2>Webcam</h2>
+              </div>
+              <div class="card-tools">
+                <label class="checkbox-label" title="Show drawn strokes on webcam">
+                  <input type="checkbox" id="chkOverlayDrawing" checked />
+                  <span>Overlay</span>
+                </label>
+                <span class="mono-tag" id="fpsBadge">0 FPS</span>
+              </div>
+            </div>
+
+            <div class="media-stage">
+              <img id="videoFeed" src="{{ url_for('video_feed') }}" alt="Webcam feed" />
+              <div class="stage-overlay-badge hidden" id="fistHoldBadge">
+                <div class="progress-track">
+                  <div class="progress-fill" id="fistProgressBar"></div>
+                </div>
+                <span>Clearing...</span>
+              </div>
+            </div>
+
+            <div class="gesture-help-bar">
+              <span><strong>Index:</strong> Draw</span>
+              <span><strong>2 Fingers:</strong> Erase</span>
+              <span><strong>Palm:</strong> Pause</span>
+              <span><strong>Fist:</strong> Clear</span>
+            </div>
+          </section>
+
+          <!-- Right: Drawing Pad -->
+          <section class="card">
+            <div class="card-header">
+              <div class="card-title-row">
+                <h2>Canvas</h2>
+              </div>
+              <div class="card-tools">
+                <select id="charFilter" class="select-input" title="Character filter">
+                  <option value="all">All</option>
+                  <option value="uppercase">A&ndash;Z</option>
+                  <option value="lowercase">a&ndash;z</option>
+                  <option value="letters">Letters</option>
+                  <option value="digits">0&ndash;9</option>
+                </select>
+                <button class="btn btn-primary btn-sm" id="btnRecognize" type="button">
+                  <span id="recognizeBtnText">Predict</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="canvas-stage" id="canvasStage">
+              <canvas id="writingCanvas" width="640" height="480"></canvas>
+              <div class="canvas-hint hidden" id="canvasHint"></div>
+            </div>
+
+            <!-- Drawing Controls -->
+            <div class="toolbar">
+              <div class="toolbar-group">
+                <span class="toolbar-label">Pen:</span>
+                <div class="color-palette" id="colorPalette">
+                  {% for c in palette %}
+                  <button
+                    class="color-swatch {% if c.hex == default_color %}active{% endif %}"
+                    data-color="{{ c.hex }}"
+                    style="--swatch: {{ c.hex }}"
+                    title="{{ c.name }}"
+                    aria-label="{{ c.name }}"
+                    type="button"
+                  ></button>
+                  {% endfor %}
+                </div>
+              </div>
+
+              <div class="toolbar-group">
+                <span class="toolbar-label">Size: <strong id="brushSizeValue">{{ default_thickness }}</strong>px</span>
+                <input
+                  type="range"
+                  id="brushSize"
+                  class="slider"
+                  min="{{ min_thickness }}"
+                  max="{{ max_thickness }}"
+                  value="{{ default_thickness }}"
+                />
+              </div>
+
+              <div class="toolbar-group toolbar-buttons">
+                <button class="btn btn-outline btn-sm" id="btnEraser" type="button" title="Toggle Eraser (E)">Erase</button>
+                <button class="btn btn-outline btn-sm" id="btnUndo" type="button" title="Undo Last Stroke (Ctrl+Z)">Undo</button>
+                <button class="btn btn-outline-danger btn-sm" id="btnClearCanvas" type="button" title="Clear Canvas (C)">Clear</button>
+                <button class="btn btn-outline btn-sm" id="btnSavePng" type="button" title="Save &amp; Download PNG">Save PNG</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Bottom Row: Prediction & Text Output -->
+        <div class="output-grid">
+          <!-- Prediction Card -->
+          <section class="card">
+            <div class="card-header">
+              <h2>Prediction</h2>
+              <span class="mono-tag" id="predBackendTag">Ready</span>
+            </div>
+
+            <div class="prediction-body">
+              <div class="pred-char-box">
+                <span class="pred-char" id="predChar">-</span>
+                <span class="pred-confidence" id="predConfidence">&ndash;</span>
+              </div>
+
+              <div class="pred-details">
+                <div class="conf-bar-wrap">
+                  <div class="conf-bar-fill" id="confBarFill" style="width: 0%"></div>
+                </div>
+
+                <div class="pred-preview-row">
+                  <div class="preview-thumb-box" title="28x28 model input">
+                    <img id="cnnPreviewImg" class="hidden" alt="28x28 preview" />
+                    <span class="preview-placeholder" id="cnnPreviewPlaceholder">28&times;28</span>
+                  </div>
+
+                  <div class="candidates-wrap">
+                    <div class="candidate-chips" id="candidateChips"></div>
+                  </div>
+                </div>
+
+                <div class="correction-row">
+                  <input type="text" id="manualCorrectInput" maxlength="1" placeholder="Fix" aria-label="Correction" />
+                  <button class="btn btn-outline btn-sm" id="btnApplyCorrection" type="button">Replace</button>
+                  <button class="btn btn-outline btn-sm toggle-btn" id="btnAutoPredictToggle" data-enabled="true" type="button">Auto-Predict: ON</button>
+                  <button class="btn btn-outline btn-sm toggle-btn" id="btnAutoClearToggle" data-enabled="true" type="button">Auto-Clear: ON</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Output Text Card -->
+          <section class="card">
+            <div class="card-header">
+              <div class="card-title-row">
+                <h2>Output</h2>
+                <span class="small-muted" id="charCountLabel">0 chars</span>
+              </div>
+              <div class="card-tools">
+                <button class="btn btn-outline btn-sm" id="btnAddSpace" type="button">Space</button>
+                <button class="btn btn-outline btn-sm" id="btnBackspace" type="button">Backspace</button>
+                <button class="btn btn-outline btn-sm" id="btnCopyText" type="button">Copy</button>
+                <button class="btn btn-outline btn-sm" id="btnSaveHistory" type="button">Save</button>
+                <button class="btn btn-outline btn-sm" id="btnDownloadTxt" type="button">.TXT</button>
+                <button class="btn btn-outline-danger btn-sm" id="btnClearText" type="button">Clear</button>
+              </div>
+            </div>
+
+            <textarea
+              id="recognizedText"
+              class="output-textarea"
+              placeholder="Output text..."
+            ></textarea>
+          </section>
+        </div>
+      </main>
+
+      <!-- ================================================================ -->
+      <!-- TAB 2: AIR MOUSE                                                 -->
+      <!-- ================================================================ -->
+      <main class="view-section" id="viewAirMouse">
+        <div class="two-col-grid">
+          <!-- Left: Camera Preview -->
+          <section class="card">
+            <div class="card-header">
+              <div class="card-title-row">
+                <span class="live-dot" id="mouseCamLiveDot"></span>
+                <h2>Webcam</h2>
+              </div>
+              <span class="mono-tag" id="mouseFpsBadge">0 FPS</span>
+            </div>
+            <div class="media-stage" id="mouseVideoSlot"></div>
+            <div class="info-note">
+              Press <kbd>Esc</kbd> or move mouse to a corner to stop.
+            </div>
+          </section>
+
+          <!-- Right: Controls -->
+          <section class="card">
+            <div class="card-header">
+              <div class="card-title-row">
+                <h2>Cursor Control</h2>
+                <span class="badge badge-off" id="mouseStatePill">DISABLED</span>
+              </div>
+              <span class="mono-tag" id="screenResBadge">1920&times;1080</span>
+            </div>
+
+            <div class="mouse-cta-row">
+              <button class="btn btn-success btn-lg" id="btnToggleMouse" type="button">
+                <span id="mouseBtnText">Enable Air Mouse</span>
+              </button>
+              <button class="btn btn-danger btn-lg" id="btnEmergencyStop" type="button">Stop</button>
+            </div>
+
+            <div class="virtual-screen" id="virtualScreen">
+              <span class="screen-grid-label">Screen</span>
+              <div class="virtual-cursor" id="virtualCursor">
+                <div class="cursor-ripple" id="cursorRipple"></div>
+              </div>
+              <div class="virtual-coords" id="virtualCoords">X: 0  Y: 0</div>
+            </div>
+
+            <div class="metric-row">
+              <div class="metric-box">
+                <span class="metric-label">Gesture</span>
+                <span class="metric-value" id="mouseGestureVal">No Hand</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">Last Action</span>
+                <span class="metric-value" id="mouseActionVal">Idle</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">Clicks</span>
+                <span class="metric-value" id="mouseClickCount">0</span>
+              </div>
+            </div>
+
+            <div class="slider-grid">
+              <div class="slider-control">
+                <div class="slider-header">
+                  <label for="mouseSensitivity">Sensitivity</label>
+                  <strong id="mouseSensitivityVal">1.25&times;</strong>
+                </div>
+                <input type="range" id="mouseSensitivity" class="slider slider-full" min="0.5" max="2.5" step="0.05" value="1.25" />
+              </div>
+              <div class="slider-control">
+                <div class="slider-header">
+                  <label for="mouseSmoothing">Smoothing</label>
+                  <strong id="mouseSmoothingVal">0.28</strong>
+                </div>
+                <input type="range" id="mouseSmoothing" class="slider slider-full" min="0.08" max="0.80" step="0.02" value="0.28" />
+              </div>
+            </div>
+
+            <table class="simple-table">
+              <thead>
+                <tr>
+                  <th>Gesture</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Index Finger</td><td>Move cursor</td></tr>
+                <tr><td>Pinch (Thumb + Index)</td><td>Left click</td></tr>
+                <tr><td>Hold Pinch (0.3s)</td><td>Click and drag</td></tr>
+                <tr><td>Two Fingers</td><td>Right click</td></tr>
+                <tr><td>Open Palm</td><td>Pause cursor</td></tr>
+                <tr><td>Closed Fist</td><td>Pause / resume toggle</td></tr>
+              </tbody>
+            </table>
+          </section>
+        </div>
+      </main>
+
+      <!-- ================================================================ -->
+      <!-- TAB 3: SAVED HISTORY                                             -->
+      <!-- ================================================================ -->
+      <main class="view-section" id="viewHistory">
+        <section class="card">
+          <div class="card-header">
+            <div class="card-title-row">
+              <h2>History</h2>
+            </div>
+            <div class="card-tools">
+              <span class="mono-tag" id="statsPredBadge">0 predictions</span>
+              <span class="mono-tag" id="statsConfBadge">0% avg conf</span>
+              <button class="btn btn-outline btn-sm" id="btnRefreshHistory" type="button">Refresh</button>
+            </div>
+          </div>
+
+          <div class="history-list" id="historyList">
+            <div class="empty-state">
+              <p>No saved sessions yet.</p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <footer class="site-footer hidden">
+      <div class="footer-inner">
+        <span>Agent Writer</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- User Guide Modal -->
+  <div class="modal-backdrop hidden" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="guideTitle">How to Use Agent Writer</h2>
+        <button class="alert-close" id="btnCloseGuide" type="button" aria-label="Close guide">&times;</button>
+      </div>
+      <div class="modal-body">
+        <ol class="guide-list">
+          <li><strong>Start Camera:</strong> Click <em>Start Camera</em> at the top right. Make sure your room is well lit for reliable hand tracking.</li>
+          <li><strong>Write Characters:</strong> Raise only your <strong>index finger</strong> to draw. Show an <strong>open palm</strong> to pause between strokes.</li>
+          <li><strong>Predict Text:</strong> Pause for ~1.1s for <strong>Auto-Predict</strong>, press <kbd>Enter</kbd>, or click <strong>Predict</strong>. Use the dropdown filter (<em>Uppercase / Lowercase / Digits</em>) for look-alike characters such as <code>0/O/o</code> or <code>1/I/l</code>.</li>
+          <li><strong>Air Mouse Mode:</strong> Switch to the <em>Air Mouse</em> tab and click <strong>Enable Air Mouse</strong> to move your desktop cursor with hand gestures. Press <kbd>Esc</kbd> anytime to stop.</li>
+        </ol>
+        <div class="shortcut-strip">
+          <span><kbd>Enter</kbd> Predict</span>
+          <span><kbd>E</kbd> Erase</span>
+          <span><kbd>Ctrl+Z</kbd> Undo</span>
+          <span><kbd>C</kbd> Clear</span>
+          <span><kbd>Esc</kbd> Stop Mouse</span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" id="btnGuideGotIt" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# AirWrite AI - Python 3.11 Dependencies (Windows compatible)
+# Note: Uses PyTorch + ONNX Runtime instead of TensorFlow to stay compatible
+# with NumPy 2.x and Python 3.11 while supporting CUDA GPU training and fast CPU inference.
+
+Flask>=3.0.0
+flask-cors>=4.0.0
+numpy>=1.26.0
+opencv-python>=4.9.0
+mediapipe>=0.10.14
+Pillow>=10.0.0
+PyAutoGUI>=0.9.54
+torch>=2.1.0
+torchvision>=0.16.0
+onnx>=1.15.0
+onnxruntime>=1.17.0
+scipy>=1.11.0
+tqdm>=4.66.0
+pytest>=8.0.0
+
